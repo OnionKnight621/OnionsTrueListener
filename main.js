@@ -1,6 +1,7 @@
 const { app, BrowserWindow, session, ipcMain, clipboard, Menu, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 const {
   initWhisper,
@@ -12,6 +13,7 @@ const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { cleanup } = require('./cleanup');
 const glossary = require('./glossary');
 const { openHistory } = require('./history');
+const { WHISPER_REPO, NEWS_AUTHORS, reposToCheck, findOffers, newsOffers } = require('./model-updates');
 
 // Safety net: log instead of popping the blocking "JS error" dialog (e.g. a
 // stray stream callback firing during shutdown). Real bugs still hit the console.
@@ -20,21 +22,27 @@ process.on('uncaughtException', (err) => console.error('[uncaught]', err));
 // ---------- Models ----------
 // Models aren't bundled (too big for a release). They are downloaded on demand
 // into userData; a dev copy sitting next to the code wins (so we don't re-fetch).
-const MODEL_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
+// An entry's repo defaults to WHISPER_REPO and its revision to main.
 const CATALOG = [
   { id: 'large-v3', file: 'ggml-large-v3.bin', gb: 3.1, label: 'Large-v3', note: 'Best quality · heavier (~3–4 GB VRAM)', recommended: 'normal' },
   { id: 'large-v3-turbo', file: 'ggml-large-v3-turbo.bin', gb: 1.6, label: 'Large-v3 Turbo', note: 'Almost as good · faster · lighter', recommended: 'smaller' },
   {
     id: 'parakeet-ultra', file: 'ggml-parakeet-ultra-q8_0.bin', gb: 0.7, label: 'Parakeet Ultra', note: 'Fastest · light · auto language', engine: 'parakeet',
-    // Community conversion, so pinned to the revision we benchmarked.
-    url: 'https://huggingface.co/s1lvrn0/parakeet-ultra-ggml/resolve/6892c8e7e9ce9951403c9e875bcf0b14d423573b/ggml-parakeet-ultra-q8_0.bin',
+    // Community conversion, so a fresh download is pinned to the revision we benchmarked.
+    repo: 's1lvrn0/parakeet-ultra-ggml', revision: '6892c8e7e9ce9951403c9e875bcf0b14d423573b',
   },
   { id: 'medium', file: 'ggml-medium.bin', gb: 1.5, label: 'Medium', note: 'Decent · multilingual' },
   { id: 'small', file: 'ggml-small.bin', gb: 0.5, label: 'Small', note: 'Fast · weak at Ukrainian' },
 ];
 const DEFAULT_MODEL = 'large-v3';
 
-const modelById = (id) => CATALOG.find((m) => m.id === id);
+// Built-in models plus the ones added through an update offer (saved in config).
+function allModels() {
+  const added = (loadConfig().addedModels || []).filter((a) => !CATALOG.some((m) => m.id === a.id));
+  return [...CATALOG, ...added].map((m) => ({ repo: WHISPER_REPO, ...m }));
+}
+const modelById = (id) => allModels().find((m) => m.id === id);
+const modelUrl = (m, revision = 'main') => `https://huggingface.co/${m.repo}/resolve/${revision}/${m.file}`;
 const userModelDir = () => path.join(app.getPath('userData'), 'models');
 
 // Resolved path for a model id: a dev copy next to the code wins, else userData.
@@ -187,6 +195,7 @@ function sendGpu() {
 
 // ---------- Speech model ----------
 let contextPromise = null;
+let transcribing = Promise.resolve(); // the latest transcription
 function getContext() {
   if (contextPromise) return contextPromise;
   const init = isParakeet() ? initParakeet : initWhisper;
@@ -211,6 +220,7 @@ async function releaseContext() {
   if (!contextPromise) return;
   const p = contextPromise;
   contextPromise = null;
+  await transcribing.catch(() => {}); // don't free a context that is still in use
   try { (await p).release(); } catch {}
 }
 
@@ -280,6 +290,7 @@ ipcMain.handle('whisper:transcribe', async (_event, arrayBuffer, language) => {
     : context.transcribeData(arrayBuffer, {
       language: language || 'uk', // 'uk' keeps embedded English terms inside Ukrainian speech
     });
+  transcribing = promise;
   const result = await promise;
   const ms = Date.now() - t0;
   console.log(`[whisper] "${result.result?.trim()}" (${result.language}, ${ms}ms)`);
@@ -351,7 +362,8 @@ ipcMain.handle('app:copy', (_event, text) => {
 });
 
 // ---------- Model management ----------
-function downloadToFile(url, dest, onProgress) {
+// With `sha256` given, a file that doesn't match it never replaces `dest`.
+function downloadToFile(url, dest, onProgress, sha256) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     const tmp = dest + '.part';
@@ -363,12 +375,18 @@ function downloadToFile(url, dest, onProgress) {
       if (res.statusCode !== 200) { finish(() => reject(new Error('HTTP ' + res.statusCode))); return; }
       const total = parseInt(res.headers['content-length'] || '0', 10);
       let done = 0;
+      const hash = crypto.createHash('sha256');
       res.on('data', (chunk) => {
         done += chunk.length;
+        if (sha256) hash.update(chunk);
         if (!file.write(chunk)) { res.pause(); file.once('drain', () => res.resume()); }
         if (total) onProgress(done / total);
       });
-      res.on('end', () => file.end(() => finish(() => { fs.renameSync(tmp, dest); resolve(); })));
+      res.on('end', () => file.end(() => finish(() => {
+        if (sha256 && hash.digest('hex') !== sha256) { reject(new Error('checksum mismatch')); return; }
+        fs.renameSync(tmp, dest);
+        resolve();
+      })));
       res.on('error', (e) => finish(() => reject(e)));
     });
     req.on('abort', () => finish(() => reject(new Error('aborted'))));
@@ -382,7 +400,7 @@ let downloading = false;
 // Full model list with download/active flags, for the UI.
 ipcMain.handle('model:list', () => ({
   active: activeModelId(),
-  items: CATALOG.map((m) => ({
+  items: allModels().map((m) => ({
     id: m.id, label: m.label, note: m.note, gb: m.gb,
     recommended: m.recommended || null,
     autoLanguage: m.engine === 'parakeet', // takes no language option
@@ -397,12 +415,95 @@ ipcMain.handle('model:download', async (_e, id) => {
   downloading = true;
   try {
     const dest = path.join(userModelDir(), m.file);
-    await downloadToFile(m.url || MODEL_BASE + m.file, dest, (pct) => {
+    await downloadToFile(modelUrl(m, m.revision), dest, (pct) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('model:progress', { id, pct });
       }
     });
+    saveInstalledSha(id, undefined);
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  } finally {
+    downloading = false;
+  }
+});
+
+// ---------- Model updates ----------
+let offers = []; // see model-updates.js
+
+function saveInstalledSha(id, sha) {
+  saveConfig({ modelShas: { ...loadConfig().modelShas, [id]: sha } });
+}
+
+// null when offline or the page is gone: that part is skipped until the next start.
+async function fetchHub(query) {
+  try {
+    const res = await net.fetch(`https://huggingface.co/api/models${query}`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    console.warn('[updates]', query, e.message);
+    return null;
+  }
+}
+const fetchListing = (repo) => fetchHub(`/${repo}/tree/main`);
+const fetchPublished = (author) => fetchHub(`?author=${author}&search=parakeet&sort=createdAt&direction=-1&limit=20&full=true`);
+
+// The next thing to offer, without internals the UI doesn't need.
+function nextOffer() {
+  const [o] = offers;
+  return o ? { kind: o.kind, id: o.id, label: o.label, gb: o.gb } : null;
+}
+
+ipcMain.handle('updates:check', async () => {
+  const models = allModels().map((m) => ({
+    ...m, localSize: isDownloaded(m.id) ? fs.statSync(modelFilePath(m.id)).size : null,
+  }));
+  const repos = reposToCheck(models);
+  const [files, published] = await Promise.all([
+    Promise.all(repos.map(fetchListing)),
+    Promise.all(NEWS_AUTHORS.map(fetchPublished)),
+  ]);
+  const listings = Object.fromEntries(repos.map((repo, i) => [repo, files[i]]));
+  const { modelShas = {}, seenNews = [] } = loadConfig();
+  offers = [
+    ...findOffers(models, modelShas, listings),
+    ...newsOffers(published.flatMap((list) => list || []), seenNews),
+  ];
+  console.log('[updates] offers:', offers.map((o) => `${o.kind} ${o.id}`).join(', ') || 'none');
+  return nextOffer();
+});
+
+// Open the announced model's page; it won't be announced again.
+ipcMain.handle('updates:openNews', async (_e, id) => {
+  if (!offers.some((o) => o.kind === 'news' && o.id === id)) return nextOffer();
+  await shell.openExternal(`https://huggingface.co/${id}`);
+  saveConfig({ seenNews: [...(loadConfig().seenNews || []), id] });
+  offers = offers.filter((o) => o.id !== id);
+  return nextOffer();
+});
+
+// Download the offered file. The old one keeps working until the new one is verified.
+ipcMain.handle('updates:install', async (_e, id) => {
+  const offer = offers.find((o) => o.id === id && o.kind !== 'news');
+  if (!offer) return { ok: false, error: 'unknown offer' };
+  if (downloading) return { ok: false, error: 'already downloading' };
+  downloading = true;
+  try {
+    const m = offer.model || modelById(id);
+    const dest = offer.model ? path.join(userModelDir(), m.file) : modelFilePath(id);
+    await downloadToFile(modelUrl(m), dest, (pct) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updates:progress', pct);
+    }, offer.sha);
+    saveInstalledSha(id, offer.sha);
+    if (offer.model) saveConfig({ addedModels: [...(loadConfig().addedModels || []), offer.model] });
+    offers = offers.filter((o) => o !== offer);
+    if (id === activeModelId()) {
+      await releaseContext();
+      getContext().catch((e) => console.warn('[updates] reload failed:', e.message));
+    }
+    return { ok: true, next: nextOffer() };
   } catch (e) {
     return { ok: false, error: e.message };
   } finally {

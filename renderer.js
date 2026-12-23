@@ -24,6 +24,7 @@ const modelLabelEl = document.getElementById('model-label');
 const llmLabelEl = document.getElementById('llm-label');
 const cleanDrop = document.getElementById('clean-drop');
 const cleanVal = document.getElementById('clean-val');
+const updateChip = document.getElementById('update-chip');
 const dictInfoEl = document.getElementById('dict-info');
 const dictOpenBtn = document.getElementById('dict-open');
 const dictReloadBtn = document.getElementById('dict-reload');
@@ -566,6 +567,39 @@ hotkeyBtn.addEventListener('click', async () => {
 window.ptt.onStart(() => start(true));
 window.ptt.onStop(() => stop());
 
+// ---------- Model updates ----------
+// The chip carries the whole flow (offer -> progress -> result), so dictation with
+// the current model goes on undisturbed while a file downloads.
+const CHIP_TEXT = { update: '↓ UPDATE MODEL', new: '↓ NEW MODEL', news: '★ MODEL NEWS' };
+let offer = null;
+let installing = false;
+
+function showOffer(next) {
+  offer = next;
+  updateChip.classList.toggle('show', !!offer);
+  if (!offer) return;
+  updateChip.textContent = CHIP_TEXT[offer.kind];
+  updateChip.title = offer.kind === 'news' ? `${offer.label} is out · open its page` : `${offer.label} · ${offer.gb} GB`;
+}
+updateChip.addEventListener('click', async () => {
+  if (!offer || installing) return;
+  if (offer.kind === 'news') { showOffer(await window.updates.openNews(offer.id)); return; }
+  installing = true;
+  updateChip.textContent = '0%';
+  const { kind } = offer;
+  const res = await window.updates.install(offer.id);
+  if (res.ok) {
+    await refreshModels();
+    updateChip.textContent = kind === 'new' ? '✓ SEE ⚙' : '✓ UPDATED';
+    setTimeout(() => { installing = false; showOffer(res.next); }, 4000);
+  } else {
+    updateChip.textContent = '✕ RETRY';
+    updateChip.title = res.error;
+    installing = false;
+  }
+});
+window.updates.onProgress((pct) => { updateChip.textContent = `${Math.round(pct * 100)}%`; });
+
 // ---------- Init ----------
 (async () => {
   setLang(currentLang);
@@ -584,4 +618,5 @@ window.ptt.onStop(() => stop());
     setReady(false);
     renderScreen('choose'); // first run: pick any of the available models
   }
+  showOffer(await window.updates.check()); // last: nothing waits for the network
 })();

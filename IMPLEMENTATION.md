@@ -79,6 +79,14 @@ built-in OS dictation can't do (one language at a time).
       real errors, replay the same audio through other models, and derive dictionary
       rules. Storage lives in `history.js`, the UI in `history-panel.js`.
 
+- [x] **Model update check** at startup, in the background; silent when offline. Offers
+      a changed file for a downloaded model, or a new generation (`large-v4`, Parakeet
+      `v4`) from the watched repos. The rules are in the pure `model-updates.js`. Files
+      are checksum-verified before replacing the old one. A new model is only added to
+      the list, never activated. A new Ukrainian-capable Parakeet from Moondream or
+      NVIDIA is only announced with a link: it needs a converted file and a test first,
+      then a catalog entry (and a `CATALOG_REVIEWED` bump).
+
 ## Planned
 
 See **[ROADMAP.md](./ROADMAP.md)** — real-time/streaming transcription (+ a second

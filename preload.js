@@ -55,6 +55,13 @@ contextBridge.exposeInMainWorld('gpu', {
   onUpdate: (cb) => ipcRenderer.on('gpu:update', (_e, data) => cb(data)),
 });
 
+contextBridge.exposeInMainWorld('updates', {
+  check: () => ipcRenderer.invoke('updates:check'), // -> { kind: 'update' | 'new' | 'news', id, label, gb } | null
+  openNews: (id) => ipcRenderer.invoke('updates:openNews', id), // -> the next offer
+  install: (id) => ipcRenderer.invoke('updates:install', id),
+  onProgress: (cb) => ipcRenderer.on('updates:progress', (_e, pct) => cb(pct)),
+});
+
 contextBridge.exposeInMainWorld('model', {
   list: () => ipcRenderer.invoke('model:list'),
   download: (id) => ipcRenderer.invoke('model:download', id),

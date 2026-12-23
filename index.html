@@ -219,6 +219,9 @@
       cursor: pointer;
     }
     .px-scrbtn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #update-chip { display: none; flex: none; background: var(--accent); border-color: var(--accent-hi); color: #fff; letter-spacing: 1px; }
+    #update-chip.show { display: block; }
+    #update-chip:hover { background: var(--accent-hi); }
     #clear-btn:hover { background: var(--hot); border-color: var(--hot); }
 
     /* ===== Meter ===== */
@@ -434,6 +437,7 @@
           <div class="px-model" id="llm-label"></div>
           <div class="px-gpu" id="gpu-label"></div>
         </div>
+        <button class="px-scrbtn" id="update-chip"></button>
         <div class="px-scrbtns" id="scrbtns">
           <button class="px-scrbtn" id="copy-btn" title="Copy all text">COPY</button>
           <button class="px-scrbtn" id="clear-btn" title="Clear screen">CLEAR</button>

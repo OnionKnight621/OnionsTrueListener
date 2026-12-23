@@ -19,7 +19,7 @@ whatever field your cursor is in. GPU-accelerated Whisper, nothing leaves your m
 - 📋 **Pastes into the focused field** of any app, and keeps the text on the clipboard.
 - 🧠 **Model manager** — pick / download / switch / delete models (Large-v3 / Turbo / Parakeet Ultra / Medium / Small) via **⚙**.
 - 📼 **History** — the last 20 dictations with audio, stored locally; mark the bad ones and note what you really said (**≡**).
-- 🕹️ 100% offline (after you download it and the model it uses)
+- 🕹️ Recognition is 100% offline. The only network use is downloading models and, at startup, asking Hugging Face whether a newer one exists
 
 ## Download & run
 
