@@ -4,6 +4,7 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const {
   initWhisper,
+  initParakeet,
   toggleNativeLog,
   addNativeLogListener,
 } = require('@fugood/whisper.node');
@@ -22,6 +23,11 @@ const MODEL_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
 const CATALOG = [
   { id: 'large-v3', file: 'ggml-large-v3.bin', gb: 3.1, label: 'Large-v3', note: 'Best quality · heavier (~3–4 GB VRAM)', recommended: 'normal' },
   { id: 'large-v3-turbo', file: 'ggml-large-v3-turbo.bin', gb: 1.6, label: 'Large-v3 Turbo', note: 'Almost as good · faster · lighter', recommended: 'smaller' },
+  {
+    id: 'parakeet-ultra', file: 'ggml-parakeet-ultra-q8_0.bin', gb: 0.7, label: 'Parakeet Ultra', note: 'Fastest · light · auto language', engine: 'parakeet',
+    // Community conversion, so pinned to the revision we benchmarked.
+    url: 'https://huggingface.co/s1lvrn0/parakeet-ultra-ggml/resolve/6892c8e7e9ce9951403c9e875bcf0b14d423573b/ggml-parakeet-ultra-q8_0.bin',
+  },
   { id: 'medium', file: 'ggml-medium.bin', gb: 1.5, label: 'Medium', note: 'Decent · multilingual' },
   { id: 'small', file: 'ggml-small.bin', gb: 0.5, label: 'Small', note: 'Fast · weak at Ukrainian' },
 ];
@@ -40,6 +46,7 @@ function modelFilePath(id) {
 const isDownloaded = (id) => { const p = modelFilePath(id); return !!p && fs.existsSync(p); };
 const activeModelId = () => loadConfig().model || DEFAULT_MODEL;
 const modelPath = () => modelFilePath(activeModelId());
+const isParakeet = () => modelById(activeModelId())?.engine === 'parakeet';
 
 // ---------- Cleanup LLM (optional second pass) ----------
 // Single hard-coded model for now; the model-picker UI comes later (see
@@ -177,15 +184,16 @@ function sendGpu() {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('gpu:update', gpuLabel());
 }
 
-// ---------- Whisper ----------
+// ---------- Speech model ----------
 let contextPromise = null;
 function getContext() {
   if (contextPromise) return contextPromise;
+  const init = isParakeet() ? initParakeet : initWhisper;
   contextPromise = (async () => {
     for (const variant of backendOrder()) {
       try {
         console.log('[whisper] init', variant, '·', activeModelId());
-        const ctx = await initWhisper({ filePath: modelPath(), useGpu: variant !== 'default' }, variant);
+        const ctx = await init({ filePath: modelPath(), useGpu: variant !== 'default' }, variant);
         activeBackend = variant;
         saveConfig({ backend: variant });
         sendGpu();
@@ -208,7 +216,8 @@ async function releaseContext() {
 // ---------- Paste into the focused field (clipboard + Ctrl+V) ----------
 // In a packaged build the script lives in app.asar.unpacked (PowerShell can't read asar).
 const HELPER = path.join(__dirname, 'win-paste.ps1').replace('app.asar', 'app.asar.unpacked');
-let targetHwnd = 0; // foreground window captured when the hotkey was pressed
+// Resolves to the window that was focused when the hotkey was pressed (0 = unknown).
+let targetHwnd = Promise.resolve(0);
 
 function runHelper(args) {
   return new Promise((resolve) => {
@@ -224,10 +233,7 @@ function runHelper(args) {
 // Remember the target window on key-down, while it still has focus.
 // The helper returns "HWND|Title"; parseInt reads the leading handle.
 function captureForeground() {
-  runHelper(['-Capture']).then((out) => {
-    const n = parseInt(out, 10);
-    if (n) targetHwnd = n;
-  });
+  targetHwnd = runHelper(['-Capture']).then((out) => parseInt(out, 10) || 0);
 }
 
 function createWindow() {
@@ -256,12 +262,23 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
+// Parakeet guesses the language from context: on ~1s clips it sometimes writes
+// Ukrainian in Latin script. Half a second of silence on both sides halves that.
+const PAD_BYTES = 16000; // 0.5s of 16-bit mono 16kHz
+function padWithSilence(pcm) {
+  const out = new Uint8Array(pcm.byteLength + 2 * PAD_BYTES);
+  out.set(new Uint8Array(pcm), PAD_BYTES);
+  return out.buffer;
+}
+
 ipcMain.handle('whisper:transcribe', async (_event, arrayBuffer, language) => {
   const context = await getContext();
   const t0 = Date.now();
-  const { promise } = context.transcribeData(arrayBuffer, {
-    language: language || 'uk', // 'uk' keeps embedded English terms inside Ukrainian speech
-  });
+  const { promise } = isParakeet()
+    ? context.transcribeData(padWithSilence(arrayBuffer)) // no language option: it auto-detects
+    : context.transcribeData(arrayBuffer, {
+      language: language || 'uk', // 'uk' keeps embedded English terms inside Ukrainian speech
+    });
   const result = await promise;
   const ms = Date.now() - t0;
   console.log(`[whisper] "${result.result?.trim()}" (${result.language}, ${ms}ms)`);
@@ -309,7 +326,8 @@ ipcMain.handle('glossary:open', async () => {
 ipcMain.handle('paste:text', async (_event, text) => {
   if (!text) return false;
   clipboard.writeText(text); // also serves as auto-copy / manual-paste fallback
-  await runHelper(['-Hwnd', String(targetHwnd)]);
+  // The capture takes ~270ms to start, which a fast model can beat: wait for it.
+  await runHelper(['-Hwnd', String(await targetHwnd)]);
   return true;
 });
 
@@ -364,7 +382,7 @@ ipcMain.handle('model:download', async (_e, id) => {
   downloading = true;
   try {
     const dest = path.join(userModelDir(), m.file);
-    await downloadToFile(MODEL_BASE + m.file, dest, (pct) => {
+    await downloadToFile(m.url || MODEL_BASE + m.file, dest, (pct) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('model:progress', { id, pct });
       }

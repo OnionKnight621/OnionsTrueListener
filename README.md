@@ -17,7 +17,7 @@ whatever field your cursor is in. GPU-accelerated Whisper, nothing leaves your m
   **Vulkan** (most NVIDIA 10xx+/AMD/Intel), **CPU** fallback. The active GPU + backend is shown on screen.
 - 🇺🇦🇬🇧 **Ukrainian + English + mixed** — keeps English terms in Latin, Ukrainian in Cyrillic. UKR / ENG / Auto.
 - 📋 **Pastes into the focused field** of any app, and keeps the text on the clipboard.
-- 🧠 **Model manager** — pick / download / switch / delete models (Large-v3 / Turbo / Medium / Small) via **⚙**.
+- 🧠 **Model manager** — pick / download / switch / delete models (Large-v3 / Turbo / Parakeet Ultra / Medium / Small) via **⚙**.
 - 🕹️ 100% offline (after you download it and the model it uses)
 
 ## Download & run

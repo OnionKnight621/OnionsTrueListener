@@ -64,13 +64,16 @@ async function cleanup(text, modelPath) {
   const raw = (text || '').trim();
   if (!raw) return text;
   try {
-    await getContext(modelPath);
+    const { model } = await getContext(modelPath);
+    // The output is about as long as the input; the slack covers added punctuation.
+    const maxTokens = model.tokenize(raw).length * 2 + 64;
     session.setChatHistory(baseHistory());
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
     try {
-      const out = await session.prompt(raw, { temperature: 0, maxTokens: 256, signal: ac.signal });
-      return (out || '').trim() || text;
+      const { responseText, stopReason } = await session.promptWithMeta(raw, { temperature: 0, maxTokens, signal: ac.signal });
+      if (stopReason === 'maxTokens') throw new Error('output cut off'); // never paste half a text
+      return (responseText || '').trim() || text;
     } finally {
       clearTimeout(timer);
     }

@@ -35,6 +35,10 @@ document.getElementById('opts-btn').addEventListener('click', openOptions);
 document.getElementById('opts-close').addEventListener('click', () => overlay.classList.remove('show'));
 
 const TARGET_RATE = 16000;
+// Audio reaches us one block late, so recording runs on briefly after release;
+// otherwise the last syllable is lost.
+const BLOCK_SIZE = 1024; // 64ms at 16kHz
+const TAIL_MS = 150;
 const SEGMENTS = 22;
 
 const LANGS = [
@@ -46,11 +50,13 @@ const LANGS = [
 let audioCtx = null, source = null, processor = null, analyser = null, stream = null;
 let chunks = [];
 let capturing = false;        // audio is being recorded
+let wantRecording = false;    // hotkey/button intent; the mic may still be opening
+let micOpening = null;        // in-flight openMic(), shared by concurrent starts
 let inputRate = TARGET_RATE;
 let rafId = null;
 let triggeredByPtt = false;
 
-let selectedDeviceId = null;  // null = default device
+let selectedDeviceId = localStorage.getItem('mic') || null;  // null = default device
 let currentLang = localStorage.getItem('lang') || 'uk';
 let hotkeyName = 'F9';
 let lastText = '';           // final text (cleaned, if cleanup ran)
@@ -221,6 +227,7 @@ async function getMicOptions() {
 }
 async function setMic(id) {
   selectedDeviceId = id || null;
+  localStorage.setItem('mic', id || '');
   const opts = await getMicOptions();
   const o = opts.find((m) => m.id === (id || '')) || opts[0];
   micVal.textContent = o.short + ' ▾';
@@ -261,10 +268,14 @@ async function resetMic() {
   audioCtx = source = processor = analyser = stream = null;
 }
 async function ensureMic() {
-  if (audioCtx) {
+  if (audioCtx && !micOpening) {
     if (audioCtx.state === 'suspended') await audioCtx.resume();
     return;
   }
+  micOpening ||= openMic().finally(() => { micOpening = null; });
+  await micOpening;
+}
+async function openMic() {
   stream = await navigator.mediaDevices.getUserMedia({
     audio: selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : true,
   });
@@ -275,7 +286,7 @@ async function ensureMic() {
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 2048;
   source.connect(analyser);
-  processor = audioCtx.createScriptProcessor(4096, 1, 1);
+  processor = audioCtx.createScriptProcessor(BLOCK_SIZE, 1, 1);
   processor.onaudioprocess = (e) => {
     if (!capturing) return;
     chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
@@ -296,7 +307,9 @@ function meterLoop() {
 
 async function start(byPtt = false) {
   if (capturing || !modelReady) return;
+  wantRecording = true;
   try { await ensureMic(); } catch (e) { renderScreen('error', e.message); return; }
+  if (!wantRecording || capturing) return; // released while the mic was opening
   triggeredByPtt = byPtt;
   chunks = [];
   capturing = true;
@@ -307,7 +320,9 @@ async function start(byPtt = false) {
   meterLoop();
 }
 async function stop() {
-  if (!capturing) return;
+  if (!capturing || !wantRecording) { wantRecording = false; return; }
+  wantRecording = false;
+  await new Promise((resolve) => setTimeout(resolve, TAIL_MS));
   capturing = false;
   if (rafId) cancelAnimationFrame(rafId);
   setMeter(0);
@@ -533,7 +548,9 @@ window.ptt.onStop(() => stop());
 (async () => {
   setLang(currentLang);
   const opts = await getMicOptions();
-  micVal.textContent = (opts[0].short) + ' ▾';
+  const mic = opts.find((o) => o.id === (selectedDeviceId || ''));
+  if (!mic) selectedDeviceId = null; // saved mic is unplugged: use the default this session
+  micVal.textContent = (mic || opts[0]).short + ' ▾';
   try { const r = await window.hotkey.get(); hotkeyName = r.name; hotkeyVal.textContent = r.name; } catch {}
 
   const data = await refreshModels();

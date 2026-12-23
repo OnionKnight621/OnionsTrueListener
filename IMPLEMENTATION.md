@@ -66,6 +66,12 @@ built-in OS dictation can't do (one language at a time).
       fallback. All three variants bundled; active GPU+backend shown on screen.
       `OTL_BACKEND` env var forces a backend for testing. See [PLATFORMS.md](./PLATFORMS.md).
 
+- [x] **Parakeet Ultra** as an alternative speech model (`engine: 'parakeet'` in the
+      catalog, `initParakeet` in the binding). 60 FLEURS uk sentences on RTX 5080/CUDA:
+      WER 6.3% at 55 ms median, vs 7.7% at 657 ms for `large-v3` and 8.9% at 194 ms
+      for turbo. It has no language or prompt option, so the LANG setting is ignored.
+      Mixed UK+EN speech is **not benchmarked**, hence `large-v3` stays the default.
+
 ## Planned
 
 See **[ROADMAP.md](./ROADMAP.md)** — real-time/streaming transcription (+ a second
@@ -89,7 +95,7 @@ quality-of-life items (tray, overlay indicator, autostart, persistent mic).
 
 ## Gotchas (so we don't relearn them)
 
-1. **Missing CUDA DLLs.** The CUDA variant of `@fugood/whisper.node` doesn't bundle
+1. **Missing CUDA DLLs** (and upgrading `@fugood/whisper.node` deletes them: back them up first)**.** The CUDA variant of `@fugood/whisper.node` doesn't bundle
    `cudart64_12` / `cublas64_12` / `cublasLt64_12`; without them it fails to load
    and **silently falls back to CPU**. Fix: copy them from the CUDA 12.9 redist
    next to `index.node` (see README). The binary targets cc 12.0 (Blackwell).
@@ -108,3 +114,7 @@ quality-of-life items (tray, overlay indicator, autostart, persistent mic).
 6. **Gemma-it needs few-shot, not instructions.** Telling it "output only the
    cleaned text" fails — it replies like a chat assistant. Seeding the chat history
    with messy→clean example turns fixes it. See `cleanup.js`.
+7. **Audio arrives one block late.** Stopping capture exactly on key-up drops the
+   last syllable, so `stop()` keeps recording for `TAIL_MS`.
+8. **Parakeet needs silence around short clips**, otherwise it sometimes writes
+   Ukrainian in Latin script. See `padWithSilence` in `main.js`.
