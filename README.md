@@ -4,22 +4,24 @@
   <img src="assets/screenshot.png" alt="Onion's True Listener — pixel-art push-to-talk dictation UI" width="620">
 </p>
 
-Local, **offline** push-to-talk dictation for Windows. Hold a hotkey, speak
-(Ukrainian / English / mixed), release — the recognized text is pasted into
-whatever field your cursor is in. GPU-accelerated Whisper, nothing leaves your machine.
+Local push-to-talk dictation for Windows. Hold a hotkey, speak (Ukrainian / English /
+mixed), release — the text is pasted into whatever field your cursor is in.
+Your voice and text never leave your machine.
 
 > A fun project, mostly vibe-coded. Open source under MIT — do whatever you want with it.
 
 ## Features
 
-- 🎙️ **Global push-to-talk** — hold a hotkey (default **F9**, configurable, combos like `Ctrl+Win` too) in any app.
-- ⚡ **Local GPU transcription** (Whisper) with automatic backend: **CUDA** (RTX 50xx),
-  **Vulkan** (most NVIDIA 10xx+/AMD/Intel), **CPU** fallback. The active GPU + backend is shown on screen.
-- 🇺🇦🇬🇧 **Ukrainian + English + mixed** — keeps English terms in Latin, Ukrainian in Cyrillic. UKR / ENG / Auto.
-- 📋 **Pastes into the focused field** of any app, and keeps the text on the clipboard.
-- 🧠 **Model manager** — pick / download / switch / delete models (Large-v3 / Turbo / Parakeet Ultra / Medium / Small) via **⚙**.
-- 📼 **History** — the last 20 dictations with audio, stored locally; mark the bad ones and note what you really said (**≡**).
-- 🕹️ Recognition is 100% offline. The only network use is downloading models and, at startup, asking Hugging Face whether a newer one exists
+- 🎙️ **Push-to-talk in any app** — just select hotkey (combinations work as well) and press it while focused on any input field.
+- ⚡ **Runs on your GPU** — CUDA (RTX 50xx), Vulkan (other NVIDIA / AMD / Intel), or CPU.
+- 🧠 **Models (⚙)** — **Large-v3** is best for mixed Ukrainian + English;
+  **Parakeet Ultra** is good as well (~10× faster).
+- 📖 **Dictionary (⚙)** — auto-replace words the model keeps getting wrong.
+- 📼 **History (≡)** — the last 20 dictations with audio, stored locally; check if model gets smth wrong constantly and adjust dictionary.
+- 🧹 **Cleanup (CLEAN)** — optional second pass with a local LLM. (**Try without it first** you might not need it):
+  the plain transcript is usually good enough, and cleanup only adds delay.
+
+The network is used only to download models and to check for new ones at startup.
 
 ## Download & run
 
@@ -27,6 +29,9 @@ whatever field your cursor is in. GPU-accelerated Whisper, nothing leaves your m
 2. Run **`Onion's True Listener.exe`**.
 3. First launch: **choose a model** — it downloads once (~0.5–3 GB) into your user-data folder.
 4. Put the cursor anywhere, **hold F9**, speak, release.
+
+Needs Windows x64. CLEAN also needs [this model](https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf)
+(2.5 GB) placed by hand in `%APPDATA%\OnionsTrueListener\models`.
 
 ## Run from source
 
@@ -50,23 +55,11 @@ npm run build      # -> dist/onions-true-listener-<ver>-win-x64.zip
 (The `winCodeSign` "cannot create symbolic link" warning during the build is
 harmless — we build a `dir` target and zip it ourselves, no signing needed.)
 
-## Requirements
-
-Windows x64. Any reasonably modern GPU (Vulkan) or CPU works; an NVIDIA RTX 50xx
-gets the fastest path via CUDA. Internet on first run (to fetch a model).
-
 ## Docs
 
 - [ROADMAP.md](./ROADMAP.md) — what's planned next (real-time streaming, macOS/Linux, QoL).
 - [PLATFORMS.md](./PLATFORMS.md) — cross-platform engineering plan.
 - [IMPLEMENTATION.md](./IMPLEMENTATION.md) — status, decisions, gotchas.
-
-## Tech stack
-
-[Electron](https://www.electronjs.org/) ·
-[@fugood/whisper.node](https://github.com/mybigday/whisper.node) (whisper.cpp binding) ·
-[uiohook-napi](https://github.com/SnosMe/uiohook-napi) (global hotkey) ·
-Web Audio (capture) · PowerShell (paste / focus).
 
 ## License
 
