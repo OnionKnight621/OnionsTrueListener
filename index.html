@@ -391,6 +391,21 @@
       padding: 6px 10px; cursor: pointer;
     }
     .px-dictbtn:hover { background: var(--accent); border-color: var(--accent-hi); }
+
+    /* ===== History panel ===== */
+    .px-hrow { flex: none; background: var(--box); border: 2px solid var(--box-edge); padding: 8px 10px; }
+    .px-hrow.bad { border-color: var(--hot); }
+    .px-hrow summary { cursor: pointer; list-style: none; }
+    .px-hrow summary:hover .px-htext { color: var(--cyan); }
+    .px-hmeta { display: block; font-size: 10px; color: var(--vio); margin-bottom: 3px; }
+    .px-hrow.bad .px-hmeta { color: var(--hot); }
+    .px-htext { display: block; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .px-hrow[open] .px-htext { white-space: normal; user-select: text; }
+    .px-hnote {
+      display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 6px 8px; resize: vertical;
+      background: var(--screen); border: 2px solid var(--box-edge); color: var(--ink); font: inherit; font-size: 13px;
+    }
+    .px-hnote:focus { outline: none; border-color: var(--accent-hi); }
   </style>
 </head>
 <body>
@@ -399,6 +414,7 @@
       <span class="px-tvdot"></span>
       <span class="px-titletext">Onion's True Listener</span>
       <span class="px-wbtns">
+        <button class="px-wbtn" id="hist-btn" title="History">≡</button>
         <button class="px-wbtn" id="opts-btn" title="Options">⚙</button>
         <button class="px-wbtn" id="min-btn" title="Minimize">_</button>
         <button class="px-wbtn px-x" id="close-btn" title="Close">✕</button>
@@ -467,8 +483,23 @@
         <div class="px-panel-foot">Pick a model to use it. Not downloaded yet → it'll download first.</div>
       </div>
     </div>
+
+    <div class="px-overlay" id="hist-overlay">
+      <div class="px-panel">
+        <div class="px-panel-head">
+          <span class="px-panel-title">≡ History</span>
+          <button class="px-wbtn px-x" id="hist-close" title="Close">✕</button>
+        </div>
+        <div class="px-mlist" id="hist-list"></div>
+        <div class="px-dict px-dictrow">
+          <span class="px-dictinfo">Keeps the last 20 with audio. Marked ones stay until deleted.</span>
+          <button class="px-dictbtn" id="hist-folder" title="Audio files and index.json">OPEN FOLDER</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="renderer.js"></script>
+  <script src="history-panel.js"></script>
 </body>
 </html>

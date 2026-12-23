@@ -20,6 +20,16 @@ contextBridge.exposeInMainWorld('glossary', {
   open: () => ipcRenderer.invoke('glossary:open'),
 });
 
+// Not named "history": that would clash with the browser's window.history.
+contextBridge.exposeInMainWorld('dictations', {
+  // pcm: PCM 16-bit mono 16kHz; info: { model, language, ms, raw, text }
+  add: (pcm, info) => ipcRenderer.invoke('history:add', pcm, info),
+  list: () => ipcRenderer.invoke('history:list'),
+  mark: (id, bad, note) => ipcRenderer.invoke('history:mark', id, bad, note),
+  remove: (id) => ipcRenderer.invoke('history:remove', id),
+  openFolder: () => ipcRenderer.invoke('history:openFolder'),
+});
+
 contextBridge.exposeInMainWorld('actions', {
   paste: (text) => ipcRenderer.invoke('paste:text', text),
   copy: (text) => ipcRenderer.invoke('app:copy', text),

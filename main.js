@@ -11,6 +11,7 @@ const {
 const { uIOhook, UiohookKey } = require('uiohook-napi');
 const { cleanup } = require('./cleanup');
 const glossary = require('./glossary');
+const { openHistory } = require('./history');
 
 // Safety net: log instead of popping the blocking "JS error" dialog (e.g. a
 // stray stream callback firing during shutdown). Real bugs still hit the console.
@@ -282,7 +283,7 @@ ipcMain.handle('whisper:transcribe', async (_event, arrayBuffer, language) => {
   const result = await promise;
   const ms = Date.now() - t0;
   console.log(`[whisper] "${result.result?.trim()}" (${result.language}, ${ms}ms)`);
-  return { text: (result.result || '').trim(), language: result.language, ms };
+  return { text: (result.result || '').trim(), language: result.language, ms, model: activeModelId() };
 });
 
 // ---------- Cleanup LLM ----------
@@ -321,6 +322,19 @@ ipcMain.handle('glossary:reload', () => {
 ipcMain.handle('glossary:open', async () => {
   const error = await shell.openPath(GLOSSARY_PATH);
   return { ok: !error, error: error || null };
+});
+
+// ---------- Dictation history ----------
+const historyDir = () => path.join(app.getPath('userData'), 'history');
+const dictations = () => openHistory(historyDir());
+
+ipcMain.handle('history:add', (_e, pcm, info) => dictations().add(pcm, info));
+ipcMain.handle('history:list', () => dictations().list());
+ipcMain.handle('history:mark', (_e, id, bad, note) => dictations().mark(id, bad, note));
+ipcMain.handle('history:remove', (_e, id) => dictations().remove(id));
+ipcMain.handle('history:openFolder', () => {
+  fs.mkdirSync(historyDir(), { recursive: true });
+  return shell.openPath(historyDir());
 });
 
 ipcMain.handle('paste:text', async (_event, text) => {

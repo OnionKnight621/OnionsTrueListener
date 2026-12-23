@@ -73,6 +73,12 @@ built-in OS dictation can't do (one language at a time).
       On a dictated mixed UK+EN sample it kept 10 of 30 English terms in Latin script
       (`large-v3`: 27), hence `large-v3` stays the default.
 
+- [x] **Dictation history** (≡ panel). The last 20 dictations are kept with their audio
+      in `userData/history` (`index.json` + `<id>.wav`). A bad one can be marked with a
+      note on what was really said; marked entries never rotate out. Purpose: collect
+      real errors, replay the same audio through other models, and derive dictionary
+      rules. Storage lives in `history.js`, the UI in `history-panel.js`.
+
 ## Planned
 
 See **[ROADMAP.md](./ROADMAP.md)** — real-time/streaming transcription (+ a second

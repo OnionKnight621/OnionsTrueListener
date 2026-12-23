@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test-glossary.js",
+    "test": "node --test test-glossary.js test-history.js",
     "dist": "electron-builder --win --dir",
     "zip": "node scripts/make-zip.js",
     "build": "node scripts/build.js"
@@ -41,6 +41,8 @@
       "!test-transcribe.js",
       "!test-cleanup.mjs",
       "!test-glossary.js",
+      "!test-history.js",
+      "!tests/**",
       "!.claude/**"
     ],
     "win": {

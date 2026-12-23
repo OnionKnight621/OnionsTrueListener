@@ -371,14 +371,22 @@ async function stop() {
       await window.actions.copy(text); // auto-copy to clipboard
       if (triggeredByPtt) await window.actions.paste(text);
       renderScreen('result', text);
+      remember(pcm, res, text);
     } else {
       renderScreen('idle');
+      if (pcm.length >= TARGET_RATE) remember(pcm, res, ''); // over 1s: a miss, not a stray tap
     }
   } catch (e) {
     renderScreen('error', e.message);
   } finally {
     toggleBtn.disabled = false;
   }
+}
+
+// Fire and forget: a history failure must not affect dictation.
+function remember(pcm, res, text) {
+  const info = { model: res.model, language: res.language, ms: res.ms, raw: res.text, text };
+  window.dictations.add(pcm.buffer, info).catch((e) => console.error('[history] not saved:', e));
 }
 
 // ---------- Models ----------

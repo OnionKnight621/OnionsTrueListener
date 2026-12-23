@@ -18,6 +18,7 @@ whatever field your cursor is in. GPU-accelerated Whisper, nothing leaves your m
 - 🇺🇦🇬🇧 **Ukrainian + English + mixed** — keeps English terms in Latin, Ukrainian in Cyrillic. UKR / ENG / Auto.
 - 📋 **Pastes into the focused field** of any app, and keeps the text on the clipboard.
 - 🧠 **Model manager** — pick / download / switch / delete models (Large-v3 / Turbo / Parakeet Ultra / Medium / Small) via **⚙**.
+- 📼 **History** — the last 20 dictations with audio, stored locally; mark the bad ones and note what you really said (**≡**).
 - 🕹️ 100% offline (after you download it and the model it uses)
 
 ## Download & run
