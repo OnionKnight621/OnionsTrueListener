@@ -185,6 +185,7 @@ function buildPopup(popup, options, currentId, onPick) {
   });
 }
 langDrop.addEventListener('click', () => {
+  if (languageLocked()) return;
   const wasOpen = langDrop.classList.contains('open');
   closeDropdowns();
   if (!wasOpen) {
@@ -208,8 +209,20 @@ document.addEventListener('click', (e) => {
 function setLang(id) {
   currentLang = id;
   localStorage.setItem('lang', id);
-  const o = LANGS.find((l) => l.id === id) || LANGS[0];
-  langVal.textContent = o.short + ' ▾';
+  renderLang();
+}
+function languageLocked() {
+  return !!modelItems.find((m) => m.id === activeModelId)?.autoLanguage;
+}
+// A locked selector shows AUTO but keeps currentLang, so the user's choice
+// comes back when they switch to a model that accepts a language.
+function renderLang() {
+  const locked = languageLocked();
+  const o = LANGS.find((l) => l.id === currentLang) || LANGS[0];
+  langVal.textContent = locked ? 'AUTO' : o.short + ' ▾';
+  langDrop.classList.toggle('locked', locked);
+  langDrop.setAttribute('aria-disabled', String(locked));
+  langDrop.title = locked ? 'This model detects the language itself' : '';
 }
 function micShort(label) {
   if (!label) return 'DEFAULT';
@@ -382,6 +395,7 @@ async function refreshModels() {
   return data;
 }
 function updateModelLabel() {
+  renderLang();
   const m = modelItems.find((x) => x.id === activeModelId);
   modelLabelEl.innerHTML = (m && m.downloaded) ? `Model: <b>${escapeHtml(m.label)}</b>` : '';
 }

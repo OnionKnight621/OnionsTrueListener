@@ -69,8 +69,9 @@ built-in OS dictation can't do (one language at a time).
 - [x] **Parakeet Ultra** as an alternative speech model (`engine: 'parakeet'` in the
       catalog, `initParakeet` in the binding). 60 FLEURS uk sentences on RTX 5080/CUDA:
       WER 6.3% at 55 ms median, vs 7.7% at 657 ms for `large-v3` and 8.9% at 194 ms
-      for turbo. It has no language or prompt option, so the LANG setting is ignored.
-      Mixed UK+EN speech is **not benchmarked**, hence `large-v3` stays the default.
+      for turbo. It has no language or prompt option, so LANG is locked to AUTO.
+      On a dictated mixed UK+EN sample it kept 10 of 30 English terms in Latin script
+      (`large-v3`: 27), hence `large-v3` stays the default.
 
 ## Planned
 

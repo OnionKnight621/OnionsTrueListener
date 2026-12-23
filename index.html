@@ -267,6 +267,8 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .px-drop { min-width: 84px; }
+    .px-drop.locked { opacity: .5; cursor: not-allowed; }
+    .px-drop.locked:hover { background: var(--box); }
     .px-hot { flex: 1; }
     .px-hot.is-capturing { border-color: var(--accent-hi); background: #322663; }
 

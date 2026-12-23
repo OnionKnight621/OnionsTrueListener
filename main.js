@@ -371,6 +371,7 @@ ipcMain.handle('model:list', () => ({
   items: CATALOG.map((m) => ({
     id: m.id, label: m.label, note: m.note, gb: m.gb,
     recommended: m.recommended || null,
+    autoLanguage: m.engine === 'parakeet', // takes no language option
     downloaded: isDownloaded(m.id),
   })),
 }));
