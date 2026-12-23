@@ -44,6 +44,10 @@
       "!test-history.js",
       "!test-model-updates.js",
       "!tests/**",
+      "!node_modules/@node-llama-cpp/win-x64-cuda/**",
+      "!node_modules/@node-llama-cpp/win-x64-cuda-ext/**",
+      "!node_modules/@node-llama-cpp/win-arm64/**",
+      "!node_modules/@fugood/node-whisper-wasm/**",
       "!.claude/**"
     ],
     "win": {
